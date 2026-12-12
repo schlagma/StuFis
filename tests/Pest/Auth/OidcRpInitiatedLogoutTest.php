@@ -3,64 +3,64 @@
 namespace Tests\Pest\Auth;
 
 use App\Services\Auth\OidcAuthService;
-use App\Services\Auth\OidcClient;
+use App\Services\Auth\OpenIdConnectProvider;
+use Illuminate\Http\RedirectResponse;
+use InvalidArgumentException;
 
 /**
- * Parse the query string of the URL afterLogout() redirects to.
- *
- * @return array<string, string|array<int|string, mixed[]|string>>
+ * OidcAuthService whose socialite driver is a mock; building the end_session URL itself is
+ * done (and tested) by socialiteproviders/openidconnect.
  */
-function logoutRedirectQuery(?string $endSessionEndpoint, array $config = []): array
+function serviceWithLogoutDriver(\Closure $expectLogout, array $config = []): OidcAuthService
 {
     config(array_merge([
-        'services.oidc.client_id' => 'stufis-client',
         'services.oidc.post_logout_redirect' => null,
         'services.oidc.logout_confirm' => false,
     ], $config));
 
-    $client = \Mockery::mock(OidcClient::class);
-    $client->shouldReceive('endSessionEndpoint')->andReturn($endSessionEndpoint);
+    $driver = \Mockery::mock(OpenIdConnectProvider::class);
+    $expectLogout($driver->shouldReceive('logout'));
+
+    $service = \Mockery::mock(OidcAuthService::class)->makePartial()->shouldAllowMockingProtectedMethods();
+    $service->shouldReceive('driver')->andReturn($driver);
 
     session(['oidc.id_token' => 'THE_ID_TOKEN']);
 
-    $response = new OidcAuthService($client)->afterLogout();
-
-    $target = $response->getTargetUrl();
-    parse_str((string) parse_url($target, PHP_URL_QUERY), $query);
-
-    return ['url' => $target, 'query' => $query];
+    return $service;
 }
 
-it('redirects to the IdP end_session_endpoint with id_token_hint and post_logout_redirect_uri', function (): void {
-    ['url' => $url, 'query' => $query] = logoutRedirectQuery('https://idp.example/logout');
+it('redirects to the IdP end_session_endpoint with id_token_hint and the login route', function (): void {
+    $service = serviceWithLogoutDriver(fn ($logout) => $logout->once()
+        ->with('THE_ID_TOKEN', route('login'))
+        ->andReturn(new RedirectResponse('https://idp.example/logout?id_token_hint=THE_ID_TOKEN')));
 
-    expect($url)->toStartWith('https://idp.example/logout?')
-        ->and($query['id_token_hint'])->toBe('THE_ID_TOKEN')
-        ->and($query['post_logout_redirect_uri'])->toBe(route('login'))
-        ->and($query)->not->toHaveKey('client_id');
+    expect($service->afterLogout()->getTargetUrl())->toStartWith('https://idp.example/logout?')
+        ->and(session()->has('oidc.id_token'))->toBeFalse();
 });
 
 it('uses the configured post-logout redirect target when set', function (): void {
-    ['query' => $query] = logoutRedirectQuery(
-        'https://idp.example/logout',
+    $service = serviceWithLogoutDriver(
+        fn ($logout) => $logout->once()->with('THE_ID_TOKEN', 'https://stufis.example/bye')
+            ->andReturn(new RedirectResponse('https://idp.example/logout')),
         ['services.oidc.post_logout_redirect' => 'https://stufis.example/bye'],
     );
 
-    expect($query['post_logout_redirect_uri'])->toBe('https://stufis.example/bye');
+    $service->afterLogout();
 });
 
-it('omits id_token_hint and sends client_id when logout confirmation is requested', function (): void {
-    ['query' => $query] = logoutRedirectQuery(
-        'https://idp.example/logout',
+it('omits id_token_hint when logout confirmation is requested', function (): void {
+    $service = serviceWithLogoutDriver(
+        fn ($logout) => $logout->once()->with(null, route('login'))
+            ->andReturn(new RedirectResponse('https://idp.example/logout?client_id=stufis-client')),
         ['services.oidc.logout_confirm' => true],
     );
 
-    expect($query)->not->toHaveKey('id_token_hint')
-        ->and($query['client_id'])->toBe('stufis-client');
+    $service->afterLogout();
 });
 
 it('falls back to a local redirect when the IdP advertises no logout endpoint', function (): void {
-    ['url' => $url] = logoutRedirectQuery(null);
+    $service = serviceWithLogoutDriver(fn ($logout) => $logout
+        ->andThrow(new InvalidArgumentException('Provider does not advertise an end_session_endpoint.')));
 
-    expect($url)->toBe(route('login'));
+    expect($service->afterLogout()->getTargetUrl())->toBe(route('login'));
 });

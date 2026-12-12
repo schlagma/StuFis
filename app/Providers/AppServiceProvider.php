@@ -6,6 +6,9 @@ use App\Exports\Datev\DatevExport;
 use App\Extensions\Session\OidcDatabaseSessionHandler;
 use App\Policies\DatevExportPolicy;
 use App\Services\Auth\AuthService;
+use App\Services\Auth\OidcAuthService;
+use App\Services\Auth\OpenIdConnectProvider;
+use App\Services\Auth\StumvAuthService;
 use App\Support\Money\MoneySynth;
 use Cknow\Money\Money;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -21,7 +24,6 @@ use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
-use SocialiteProviders\LaravelPassport\Provider as PassportProvider;
 use SocialiteProviders\Manager\SocialiteWasCalled;
 
 class AppServiceProvider extends ServiceProvider
@@ -53,7 +55,8 @@ class AppServiceProvider extends ServiceProvider
         }
 
         Event::listen(function (SocialiteWasCalled $event): void {
-            $event->extendSocialite('stumv', PassportProvider::class);
+            $event->extendSocialite(StumvAuthService::DRIVER, OpenIdConnectProvider::class);
+            $event->extendSocialite(OidcAuthService::DRIVER, OpenIdConnectProvider::class);
         });
 
         $this->bootSession();

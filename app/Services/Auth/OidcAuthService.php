@@ -4,90 +4,129 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Request;
-use Jumbojett\OpenIDConnectClientException;
+use Illuminate\Support\Facades\Session;
+use Laravel\Socialite\Facades\Socialite;
 
+/**
+ * Generic OpenID Connect identity provider via socialiteproviders/openidconnect.
+ *
+ * User attributes, groups and committees are read from the id_token and userinfo claims,
+ * see services.oidc.attribute-mapping. Supports RP-initiated and back-channel logout.
+ */
 class OidcAuthService extends AuthService
 {
-    private readonly OidcClient $oidc;
+    /**
+     * Socialite driver, its config lives in services.{driver}
+     */
+    public const DRIVER = 'oidc';
 
-    // The client is injectable so tests can supply a double; the container
-    // resolves this service with no arguments and gets the configured client.
-    public function __construct(?OidcClient $client = null)
+    /**
+     * stored as users.provider, together with the uid claim it identifies a user
+     */
+    protected function providerName(): string
     {
-        $this->oidc = $client ?? $this->makeClient();
+        return static::DRIVER;
     }
 
-    private function makeClient(): OidcClient
+    protected function driver(): OpenIdConnectProvider
     {
-        $client = new OidcClient(
-            config('services.oidc.provider_url'),
-            config('services.oidc.client_id'),
-            config('services.oidc.client_secret'),
-        );
-        if (! empty(config('services.oidc.certificate_path'))) {
-            $client->setCertPath(config('services.oidc.certificate_path'));
-        }
-        $client->setVerifyHost(config('services.oidc.verify_host'));
-        $client->setRedirectURL(url('/auth/callback'));
-        if (! empty(config('services.oidc.scopes'))) {
-            $client->addScope(config('services.oidc.scopes'));
-        }
+        return Socialite::driver(static::DRIVER);
+    }
 
-        return $client;
+    protected function config(string $key, mixed $default = null): mixed
+    {
+        return config('services.'.static::DRIVER.'.'.$key, $default);
+    }
+
+    /**
+     * @param  array<string, mixed>  $claims
+     */
+    protected function claim(array $claims, string $attribute, mixed $default = null): mixed
+    {
+        $claimName = $this->config('attribute-mapping.'.$attribute);
+
+        return $claimName ? ($claims[$claimName] ?? $default) : $default;
     }
 
     #[\Override]
     public function prepareLogin(): Response|RedirectResponse
     {
-        // redirect to IdP if unauthenticated
-        $this->oidc->authenticate();
-
-        // will never be reached usually
-        return redirect()->to('/auth/callback');
+        return $this->driver()->redirect();
     }
 
     #[\Override]
     public function userFromCallback(Request $request): array
     {
-        // check response
-        $this->oidc->authenticate();
-
-        // Persist the id_token's OIDC session id so Back-Channel Logout can later
-        // destroy exactly this session (see OidcDatabaseSessionHandler, which
-        // mirrors it into the sessions table, and self::backChannelLogout()).
-        session(['oidc.sid' => $this->oidc->getVerifiedClaims('sid')]);
-
-        // Persist the id_token itself for use as `id_token_hint` in RP-Initiated
-        // Logout (see self::afterLogout).
-        session(['oidc.id_token' => $this->oidc->getIdToken()]);
-
-        $attributes = $this->oidc->requestUserInfo();
-
-        $attributeMapping = config('services.oidc.attribute-mapping');
-
-        $identifiers = [
-            'provider_uid' => $attributes->{$attributeMapping['uid']},
-            'provider' => 'oidc',
-        ];
-        $userAttributes = [
-            'name' => $attributes->{$attributeMapping['name']},
-            'username' => $attributes->{$attributeMapping['username']},
-            'email' => $attributes->{$attributeMapping['email']},
-            'picture_url' => $this->normalizeUrl($attributes->{$attributeMapping['picture_url']} ?? ''),
-            'iban' => $attributes->{$attributeMapping['iban']} ?? '',
-            'address' => $attributes->{$attributeMapping['address']} ?? '',
-        ];
+        $user = $this->driver()->user();
+        $claims = $user->getRaw();
 
         session([
-            'oidc.groups-raw' => $attributes->{$attributeMapping['groups']} ?? [],
-            'oidc.committees' => $attributes->{$attributeMapping['committees']} ?? [],
+            // the OIDC session id, mirrored into the sessions table by OidcDatabaseSessionHandler
+            // so back-channel logout can destroy exactly this session
+            'oidc.sid' => $claims['sid'] ?? null,
+            // used as id_token_hint for RP-initiated logout
+            'oidc.id_token' => $user->accessTokenResponseBody['id_token'] ?? null,
+            'oidc.groups-raw' => $this->claim($claims, 'groups', []),
+            'oidc.committees' => $this->claim($claims, 'committees', []),
         ]);
 
+        $identifiers = [
+            // sub by default, configurable to keep matching users of former setups
+            'provider_uid' => (string) $this->claim($claims, 'uid', $user->getId()),
+            'provider' => $this->providerName(),
+        ];
+        $userAttributes = [
+            'name' => $this->claim($claims, 'name', $user->getName()),
+            'username' => $this->claim($claims, 'username', $user->getNickname()),
+            'email' => $this->claim($claims, 'email', $user->getEmail()),
+            'picture_url' => $this->normalizeUrl((string) $this->claim($claims, 'picture_url', '')),
+            'iban' => (string) $this->claim($claims, 'iban', ''),
+            'address' => $this->formatAddress($this->claim($claims, 'address', '')),
+        ];
+
         return [$identifiers, $userAttributes];
+    }
+
+    /**
+     * The standard OIDC address claim is an object, older setups used a plain string.
+     */
+    protected function formatAddress(mixed $address): string
+    {
+        if (! is_array($address)) {
+            return (string) $address;
+        }
+
+        if (! empty($address['formatted'])) {
+            return (string) $address['formatted'];
+        }
+
+        return collect([
+            $address['street_address'] ?? null,
+            trim(($address['postal_code'] ?? '').' '.($address['locality'] ?? '')),
+            $address['country'] ?? null,
+        ])->filter()->implode("\n");
+    }
+
+    #[\Override]
+    public function userCommittees(): Collection
+    {
+        return collect(session('oidc.committees', []));
+    }
+
+    #[\Override]
+    public function userGroupsRaw(): Collection
+    {
+        return collect(session('oidc.groups-raw', []));
+    }
+
+    #[\Override]
+    public function groupMapping(): Collection
+    {
+        return collect($this->config('group-mapping', []));
     }
 
     /**
@@ -115,33 +154,21 @@ class OidcAuthService extends AuthService
     }
 
     /**
-     * Verify the `logout_token` against the IdP and return the session
-     * identifiers it targets.
+     * Verify the `logout_token` and return the session identifiers it targets.
      *
-     * jumbojett verifies the token's signature against the IdP's JWKS and its
-     * claims per the Back-Channel Logout spec (no nonce, an events claim, a
-     * matching iss/aud, and a sub and/or sid). Either identifier may be null.
+     * socialiteproviders/openidconnect verifies the signature against the IdP's JWKS and the
+     * claims per the Back-Channel Logout spec (events claim, no nonce, iss/aud, sub and/or
+     * sid, jti replay). Either identifier may be null.
      *
      * @return array{sid: ?string, sub: ?string}
      */
     protected function verifyBackChannelLogoutToken(): array
     {
-        // jumbojett reads the token straight from PHP's $_REQUEST superglobal,
-        // which isn't populated in every context (tests, non-urlencoded bodies).
-        // Mirror it from the framework request; a null value leaves it unset
-        // (isset() is false) so jumbojett reports a missing token.
-        $token = request()->input('logout_token');
-        if ($token !== null) {
-            $_REQUEST['logout_token'] = $token;
-        } else {
-            unset($_REQUEST['logout_token']);
-        }
-
-        throw_unless($this->oidc->verifyLogoutToken(), OpenIDConnectClientException::class, 'Back-channel logout token failed claim verification');
+        $claims = $this->driver()->verifyLogoutToken((string) request()->input('logout_token'));
 
         return [
-            'sid' => $this->oidc->getVerifiedClaims('sid'),
-            'sub' => $this->oidc->getVerifiedClaims('sub'),
+            'sid' => $claims['sid'] ?? null,
+            'sub' => $claims['sub'] ?? null,
         ];
     }
 
@@ -165,7 +192,7 @@ class OidcAuthService extends AuthService
 
         if (! in_array($sub, [null, '', '0'], true)) {
             $userId = User::query()
-                ->where('provider', 'oidc')
+                ->where('provider', $this->providerName())
                 ->where('provider_uid', $sub)
                 ->value('id');
 
@@ -175,71 +202,31 @@ class OidcAuthService extends AuthService
         }
     }
 
-    #[\Override]
-    public function userCommittees(): Collection
-    {
-        return collect(session('oidc.committees'));
-    }
-
-    #[\Override]
-    public function userGroupsRaw(): Collection
-    {
-        return collect(session('oidc.groups-raw'));
-    }
-
-    #[\Override]
-    public function groupMapping(): Collection
-    {
-        return collect(config('services.oidc.group-mapping'));
-    }
-
+    /**
+     * RP-initiated logout at the IdP (which also ends the SSO session), falls back to a
+     * local redirect if the IdP advertises no end_session_endpoint or can't be reached.
+     */
     #[\Override]
     public function afterLogout(): RedirectResponse
     {
         // Read the id_token before flushing so it can be used as id_token_hint.
         $idToken = session('oidc.id_token');
 
-        \Session::flush();
+        Session::flush();
 
-        $target = config('services.oidc.post_logout_redirect') ?: route('login');
+        $target = $this->config('post_logout_redirect') ?: route('login');
 
-        // Prefer RP-Initiated Logout at the IdP (which also ends the SSO
-        // session); fall back to a plain local redirect if the IdP advertises no
-        // logout endpoint or can't be reached.
-        return redirect()->away($this->rpInitiatedLogoutUrl($idToken, $target) ?? $target);
-    }
+        // id_token_hint lets the IdP identify the session and skip its "really log out?"
+        // prompt. When logout_confirm is set it is omitted so the IdP asks the user; the
+        // client_id is always sent so the IdP can validate the post_logout_redirect_uri.
+        $idTokenHint = $this->config('logout_confirm') ? null : $idToken;
 
-    /**
-     * Build the IdP's RP-Initiated Logout URL (`end_session_endpoint` with a
-     * `post_logout_redirect_uri`), or null if the IdP advertises no logout
-     * endpoint or discovery fails - in which case the caller redirects locally.
-     */
-    private function rpInitiatedLogoutUrl(?string $idToken, string $postLogoutRedirect): ?string
-    {
         try {
-            $endpoint = $this->oidc->endSessionEndpoint();
+            return $this->driver()->logout($idTokenHint, $target);
         } catch (\Throwable $e) {
-            \Log::warning('OIDC end_session discovery failed: '.$e->getMessage());
+            \Log::warning('OIDC RP-initiated logout not possible: '.$e->getMessage());
 
-            return null;
+            return redirect()->away($target);
         }
-
-        if (in_array($endpoint, [null, '', '0'], true)) {
-            return null;
-        }
-
-        $params = ['post_logout_redirect_uri' => $postLogoutRedirect];
-
-        // id_token_hint lets the IdP identify the session and skip its "really
-        // log out?" prompt. When OIDC_LOGOUT_CONFIRM is set we omit it so the IdP
-        // asks the user; client_id is then sent instead so the IdP can still
-        // validate post_logout_redirect_uri against the registered client.
-        if (! config('services.oidc.logout_confirm') && ! in_array($idToken, [null, '', '0'], true)) {
-            $params['id_token_hint'] = $idToken;
-        } else {
-            $params['client_id'] = config('services.oidc.client_id');
-        }
-
-        return $endpoint.(str_contains($endpoint, '?') ? '&' : '?').http_build_query($params);
     }
 }

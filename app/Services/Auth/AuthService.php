@@ -3,9 +3,9 @@
 namespace App\Services\Auth;
 
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Str;
 
 abstract class AuthService

@@ -7,7 +7,7 @@ use App\Services\Auth\AuthService;
 use App\Services\Auth\OidcAuthService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
-use Jumbojett\OpenIDConnectClientException;
+use InvalidArgumentException;
 
 uses(DatabaseTransactions::class);
 
@@ -29,7 +29,7 @@ function seedSession(string $id, ?string $oidcSid = null, ?int $userId = null): 
 /**
  * Bind a partially-mocked OidcAuthService as the active auth service: real
  * backChannelLogout()/destroySessions() run, but token verification is stubbed
- * (jumbojett needs a real signed token + live JWKS, out of reach in a unit test).
+ * (verification needs a real signed token + live JWKS, out of reach in a unit test).
  */
 function fakeOidcResolving(array $result): void
 {
@@ -72,7 +72,7 @@ it('returns 400 and keeps sessions when the logout token is invalid', function (
         ->makePartial()
         ->shouldAllowMockingProtectedMethods();
     $service->shouldReceive('verifyBackChannelLogoutToken')
-        ->andThrow(new OpenIDConnectClientException('bad token'));
+        ->andThrow(new InvalidArgumentException('bad token'));
     app()->instance(AuthService::class, $service);
     seedSession('survivor', oidcSid: 'sid-x');
 
