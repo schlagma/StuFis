@@ -72,6 +72,31 @@ abstract class AuthService
 
     }
 
+    /**
+     * Address as multi-line text. Accepts the standard OIDC address claim (an object), its JSON
+     * encoded form (StuMV 1) or an already formatted string.
+     */
+    protected function formatAddress(mixed $address): string
+    {
+        if (is_string($address) && str_starts_with(ltrim($address), '{')) {
+            $address = json_decode($address, true) ?? $address;
+        }
+
+        if (! is_array($address)) {
+            return (string) $address;
+        }
+
+        if (! empty($address['formatted'])) {
+            return (string) $address['formatted'];
+        }
+
+        return collect([
+            $address['street_address'] ?? null,
+            trim(($address['postal_code'] ?? '').' '.($address['locality'] ?? '')),
+            $address['country'] ?? null,
+        ])->filter()->implode("\n");
+    }
+
     abstract public function afterLogout();
 
     /**

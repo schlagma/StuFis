@@ -9,6 +9,8 @@ use App\Services\Auth\AuthService;
 use App\Services\Auth\OidcAuthService;
 use App\Services\Auth\OpenIdConnectProvider;
 use App\Services\Auth\StumvAuthService;
+use App\Services\Auth\StumvLegacyAuthService;
+use App\Services\Auth\StumvLegacyProvider;
 use App\Support\Money\MoneySynth;
 use Cknow\Money\Money;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -23,6 +25,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use SocialiteProviders\Manager\SocialiteWasCalled;
 
@@ -57,6 +60,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(function (SocialiteWasCalled $event): void {
             $event->extendSocialite(StumvAuthService::DRIVER, OpenIdConnectProvider::class);
             $event->extendSocialite(OidcAuthService::DRIVER, OpenIdConnectProvider::class);
+            $event->extendSocialite(StumvLegacyAuthService::DRIVER, StumvLegacyProvider::class);
         });
 
         $this->bootSession();
@@ -100,7 +104,8 @@ class AppServiceProvider extends ServiceProvider
     public function registerAuth(): void
     {
         $this->app->singleton(function (Application $application): AuthService {
-            $serviceName = ucfirst(strtolower((string) config('auth.service')));
+            // local, stumv, stumv-legacy, oidc -> Local, Stumv, StumvLegacy, Oidc
+            $serviceName = Str::studly(strtolower((string) config('auth.service')));
             // weird to escape, but correct
             $classPath = "\App\Services\Auth\\{$serviceName}AuthService";
             if (class_exists($classPath)) {

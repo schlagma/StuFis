@@ -91,26 +91,6 @@ class OidcAuthService extends AuthService
         return [$identifiers, $userAttributes];
     }
 
-    /**
-     * The standard OIDC address claim is an object, older setups used a plain string.
-     */
-    protected function formatAddress(mixed $address): string
-    {
-        if (! is_array($address)) {
-            return (string) $address;
-        }
-
-        if (! empty($address['formatted'])) {
-            return (string) $address['formatted'];
-        }
-
-        return collect([
-            $address['street_address'] ?? null,
-            trim(($address['postal_code'] ?? '').' '.($address['locality'] ?? '')),
-            $address['country'] ?? null,
-        ])->filter()->implode("\n");
-    }
-
     #[\Override]
     public function userCommittees(): Collection
     {

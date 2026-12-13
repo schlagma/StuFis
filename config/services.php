@@ -2,6 +2,17 @@
 
 $callbackUrl = rtrim((string) env('APP_URL', 'http://localhost:8000'), '/').'/auth/callback';
 
+// names of the StuMV groups (cn) granting the StuFis permission, shared by StuMV 1 and 2
+$stumvGroupMapping = [
+    // true: every member of the realm may log in
+    'login' => env('STUMV_GROUP_LOGIN', true),
+    'ref-finanzen' => env('STUMV_GROUP_REVISION'),
+    'ref-finanzen-belege' => env('STUMV_GROUP_INVOICE'),
+    'ref-finanzen-kv' => env('STUMV_GROUP_KV'),
+    'ref-finanzen-hv' => env('STUMV_GROUP_HV'),
+    'admin' => env('STUMV_GROUP_ADMIN'),
+];
+
 return [
 
     // StuMV as identity provider, AUTH_PROVIDER=stumv, see App\Services\Auth\StumvAuthService
@@ -32,15 +43,18 @@ return [
             'address' => 'address',
             'groups' => 'groups',
         ],
-        // names of the StuMV groups (cn) granting the StuFis permission, true grants it to everyone
-        'group-mapping' => [
-            'login' => env('STUMV_GROUP_LOGIN', true),
-            'ref-finanzen' => env('STUMV_GROUP_REVISION'),
-            'ref-finanzen-belege' => env('STUMV_GROUP_INVOICE'),
-            'ref-finanzen-kv' => env('STUMV_GROUP_KV'),
-            'ref-finanzen-hv' => env('STUMV_GROUP_HV'),
-            'admin' => env('STUMV_GROUP_ADMIN'),
-        ],
+        'group-mapping' => $stumvGroupMapping,
+    ],
+
+    // StuMV 1 (OAuth2 via Laravel Passport, no OIDC) for the transition to StuMV 2,
+    // AUTH_PROVIDER=stumv-legacy, see App\Services\Auth\StumvLegacyAuthService
+    'stumv-legacy' => [
+        'host' => env('STUMV_HOST'),
+        'client_id' => env('STUMV_CLIENT_ID'),
+        'client_secret' => env('STUMV_CLIENT_SECRET'),
+        'redirect' => $callbackUrl,
+        'logout_path' => env('STUMV_LOGOUT_PATH', 'logout'),
+        'group-mapping' => $stumvGroupMapping,
     ],
 
     // any OpenID Connect provider, AUTH_PROVIDER=oidc, see App\Services\Auth\OidcAuthService

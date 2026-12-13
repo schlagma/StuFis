@@ -9,6 +9,7 @@ AUTH_PROVIDER='local'
 ```
 Supported values (since v4.0.1): 
 * `stumv` for [StuMV](#stumv---studentische-mitgliederverwaltung)
+* `stumv-legacy` for [StuMV 1](#stumv-1---transition-to-stumv-2), only during the transition to StuMV 2
 * `oidc` for any OpenID Connect provider (see the `OIDC_*` variables in `.env.example`)
 * `local` for [local](#local---for-developing-purpose-only) development only 
 
@@ -64,6 +65,24 @@ STUMV_GROUP_ADMIN=
 
 For the meaning of the group permissions see [Group Memberships](#group-memberships) below
 
+### StuMV 1 - transition to StuMV 2
+
+As long as your StuMV still runs version 1 (OAuth2 only, no OpenID Connect), use `AUTH_PROVIDER=stumv-legacy`. StuFis logs in with an OAuth client of StuMV 1 (redirect uri `https://demo.stufis.de/auth/callback`) and reads profile, committees and groups from its API (`/api/user`, `/api/my/committees/{realm}`, `/api/my/groups`).
+
+```dotenv
+AUTH_PROVIDER=stumv-legacy
+AUTH_REALM=demo
+STUMV_CLIENT_ID=<your-stumv-1-client-id>
+STUMV_CLIENT_SECRET=<your-stumv-1-secret>
+STUMV_HOST=https://stumv.de/
+# optional, default: logout
+STUMV_LOGOUT_PATH=logout
+```
+
+The `STUMV_GROUP_*` variables are the same as for StuMV 2: a group cn of your realm (`ref-finanzen`) or its full LDAP DN. Groups of other realms never grant a permission. As StuMV 1 accounts are not bound to a realm, `STUMV_GROUP_LOGIN=true` lets every member of the realm's `members` group log in, not every StuMV account.
+
+Accounts are stored like with StuMV 2, so switching to `AUTH_PROVIDER=stumv` later keeps them: register the new clients in StuMV 2, set the variables above and change `AUTH_PROVIDER`. Single logout (back-channel logout) is only available with StuMV 2.
+
 
 ### Local - for developing purpose only
 
@@ -82,6 +101,7 @@ So far (since v4.0.1) there are 3 AuthServices pre-implemented providers which h
 * LocalAuthService (for local development only)
 * OidcAuthService (any OpenID Connect provider, groups and committees from claims)
 * StumvAuthService (extends OidcAuthService, committees via the StuMV API)
+* StumvLegacyAuthService (StuMV 1, OAuth2 and its API, for the transition to StuMV 2)
 
 To implement and use your own provider you need the following:
 * included php library for your tech stack (ldap,saml,...) in composer.json
