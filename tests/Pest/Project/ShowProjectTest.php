@@ -113,6 +113,7 @@ it('cleans chat messages on save and on output (OP#668)', function (): void {
         ->call('save')
         ->assertHasNoErrors();
 
-    expect(ChatMessage::where('target', 'projekt')->where('target_id', $project->id)->latest('id')->first()->text)
-        ->toBe('<p><a>neu</a></p>');
+    expect(ChatMessage::where('target', 'projekt')->where('target_id', $project->id)->latest('id')->first())
+        ->text->toBe('<p><a>neu</a></p>')
+        ->creator_id->toBe(user()->id);
 });

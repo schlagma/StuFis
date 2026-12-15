@@ -1,6 +1,8 @@
 <?php
 
-$callbackUrl = rtrim((string) env('APP_URL', 'http://localhost:8000'), '/').'/auth/callback';
+$appUrl = rtrim((string) env('APP_URL', 'http://localhost:8000'), '/');
+$callbackUrl = $appUrl.'/auth/callback';
+$adminCallbackUrl = $appUrl.'/auth/admin/callback';
 
 // names of the StuMV groups (cn) granting the StuFis permission, shared by StuMV 1 and 2
 $stumvGroupMapping = [
@@ -11,6 +13,46 @@ $stumvGroupMapping = [
     'ref-finanzen-kv' => env('STUMV_GROUP_KV'),
     'ref-finanzen-hv' => env('STUMV_GROUP_HV'),
     'admin' => env('STUMV_GROUP_ADMIN'),
+];
+
+// config of an OpenID Connect provider, read from the {$prefix}_* env variables
+$oidcProvider = fn (string $prefix, string $redirect, ?string $loginGroup): array => [
+    // issuer url, discovery at {base_url}/.well-known/openid-configuration
+    'base_url' => env($prefix.'_PROVIDER_URL'),
+    'client_id' => env($prefix.'_CLIENT_ID'),
+    'client_secret' => env($prefix.'_CLIENT_SECRET'),
+    'redirect' => $redirect,
+    'scopes' => env($prefix.'_SCOPES', 'openid profile email'),
+    // Where the browser lands after logout; also sent to the IdP as
+    // post_logout_redirect_uri (must be registered on the IdP client).
+    // Empty falls back to the login route.
+    'post_logout_redirect' => env($prefix.'_POST_LOGOUT_REDIRECT'),
+    // When true (the default), the IdP is asked to show its logout-
+    // confirmation prompt (id_token_hint is withheld) - so the user
+    // confirms before their whole SSO session ends. Set false for a
+    // seamless logout without a prompt.
+    'logout_confirm' => env($prefix.'_LOGOUT_CONFIRM', true),
+    // claim names, defaults are the standard claims of OpenID Connect Core 1.0 section 5.1
+    'attribute-mapping' => [
+        'uid' => env($prefix.'_ATTRIBUTE_UID', 'sub'),
+        'username' => env($prefix.'_ATTRIBUTE_USERNAME', 'preferred_username'),
+        'name' => env($prefix.'_ATTRIBUTE_NAME', 'name'),
+        'email' => env($prefix.'_ATTRIBUTE_EMAIL', 'email'),
+        'picture_url' => env($prefix.'_ATTRIBUTE_PICTURE_URL', 'picture'),
+        'iban' => env($prefix.'_ATTRIBUTE_IBAN', 'iban'),
+        'address' => env($prefix.'_ATTRIBUTE_ADDRESS', 'address'),
+        'groups' => env($prefix.'_ATTRIBUTE_GROUP', 'groups'),
+        'committees' => env($prefix.'_ATTRIBUTE_COMMITTEES', 'committees'),
+    ],
+    // values of the groups claim granting the StuFis permission, true grants it to everyone
+    'group-mapping' => [
+        'login' => env($prefix.'_GROUP_LOGIN', $loginGroup),
+        'ref-finanzen' => env($prefix.'_GROUP_REVISION'),
+        'ref-finanzen-belege' => env($prefix.'_GROUP_INVOICE'),
+        'ref-finanzen-kv' => env($prefix.'_GROUP_KV'),
+        'ref-finanzen-hv' => env($prefix.'_GROUP_HV'),
+        'admin' => env($prefix.'_GROUP_ADMIN'),
+    ],
 ];
 
 return [
@@ -58,43 +100,14 @@ return [
     ],
 
     // any OpenID Connect provider, AUTH_PROVIDER=oidc, see App\Services\Auth\OidcAuthService
-    'oidc' => [
-        // issuer url, discovery at {base_url}/.well-known/openid-configuration
-        'base_url' => env('OIDC_PROVIDER_URL'),
-        'client_id' => env('OIDC_CLIENT_ID'),
-        'client_secret' => env('OIDC_CLIENT_SECRET'),
-        'redirect' => $callbackUrl,
-        'scopes' => env('OIDC_SCOPES', 'openid profile email'),
-        // Where the browser lands after logout; also sent to the IdP as
-        // post_logout_redirect_uri (must be registered on the IdP client).
-        // Empty falls back to the login route.
-        'post_logout_redirect' => env('OIDC_POST_LOGOUT_REDIRECT'),
-        // When true (the default), the IdP is asked to show its logout-
-        // confirmation prompt (id_token_hint is withheld) - so the user
-        // confirms before their whole SSO session ends. Set false for a
-        // seamless logout without a prompt.
-        'logout_confirm' => env('OIDC_LOGOUT_CONFIRM', true),
-        // claim names, defaults are the standard claims of OpenID Connect Core 1.0 section 5.1
-        'attribute-mapping' => [
-            'uid' => env('OIDC_ATTRIBUTE_UID', 'sub'),
-            'username' => env('OIDC_ATTRIBUTE_USERNAME', 'preferred_username'),
-            'name' => env('OIDC_ATTRIBUTE_NAME', 'name'),
-            'email' => env('OIDC_ATTRIBUTE_EMAIL', 'email'),
-            'picture_url' => env('OIDC_ATTRIBUTE_PICTURE_URL', 'picture'),
-            'iban' => env('OIDC_ATTRIBUTE_IBAN', 'iban'),
-            'address' => env('OIDC_ATTRIBUTE_ADDRESS', 'address'),
-            'groups' => env('OIDC_ATTRIBUTE_GROUP', 'groups'),
-            'committees' => env('OIDC_ATTRIBUTE_COMMITTEES', 'committees'),
-        ],
-        // values of the groups claim granting the StuFis permission, true grants it to everyone
-        'group-mapping' => [
-            'login' => env('OIDC_GROUP_LOGIN', 'login'),
-            'ref-finanzen' => env('OIDC_GROUP_REVISION'),
-            'ref-finanzen-belege' => env('OIDC_GROUP_INVOICE'),
-            'ref-finanzen-kv' => env('OIDC_GROUP_KV'),
-            'ref-finanzen-hv' => env('OIDC_GROUP_HV'),
-            'admin' => env('OIDC_GROUP_ADMIN'),
-        ],
+    'oidc' => $oidcProvider('OIDC', $callbackUrl, 'login'),
+
+    // optional second OpenID Connect provider next to any AUTH_PROVIDER, login at /auth/admin/login,
+    // see App\Services\Auth\AdminOidcAuthService. Without a group mapping nobody gets in.
+    'oidc-admin' => [
+        ...$oidcProvider('OIDC_ADMIN', $adminCallbackUrl, null),
+        // stored as users.realm, never empty because that would be the main realm
+        'realm' => env('OIDC_ADMIN_REALM') ?: 'admin',
     ],
 
 ];

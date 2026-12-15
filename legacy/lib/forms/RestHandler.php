@@ -21,6 +21,7 @@ namespace forms;
 
 use App\Exceptions\LegacyDieException;
 use App\Models\Legacy\BankTransaction;
+use App\Models\User;
 use booking\BookingTableManager;
 use Exception;
 use forms\chat\ChatHandler;
@@ -31,6 +32,7 @@ use framework\render\ErrorHandler;
 use framework\render\EscFunc;
 use framework\render\JsonController;
 use framework\Validator;
+use Illuminate\Support\Facades\Auth;
 
 class RestHandler extends EscFunc
 {
@@ -504,7 +506,7 @@ class RestHandler extends EscFunc
                         $r = $db->dbFetchAll(
                             'projekte',
                             [DBConnector::FETCH_ASSOC],
-                            ['projekte.*', 'user.username', 'user.email'],
+                            ['projekte.*', 'user.email'],
                             ['projekte.id' => $valid['target_id']],
                             [
                                 ['type' => 'left', 'table' => 'user', 'on' => [['user.id', 'projekte.creator_id']]],
@@ -534,7 +536,7 @@ class RestHandler extends EscFunc
                                 $map[] = '3';
                             }
                             if ($auth->hasGroup('ref-finanzen')
-                                || (isset($r[0]['username']) && $r[0]['username'] === $auth->getUsername())) {
+                                || (int) $r[0]['creator_id'] === Auth::id()) {
                                 $map[] = '-1';
                             }
                             $chat->setKeep($map);
@@ -556,7 +558,7 @@ class RestHandler extends EscFunc
                             switch ($valid['type']) {
                                 case '-1':
                                     if (! $auth->hasGroup('ref-finanzen')
-                                        && (! isset($r[0]['username']) || $r[0]['username'] !== $auth->getUsername())) {
+                                        && (int) $r[0]['creator_id'] !== Auth::id()) {
                                         break 3;
                                     }
                                     if (! $auth->hasGroup('ref-finanzen')) {
@@ -641,8 +643,7 @@ class RestHandler extends EscFunc
                             if ($auth->hasGroup('ref-finanzen')) {
                                 $map[] = '3';
                             }
-                            $tmpsplit = explode(';', $r[0]['created']);
-                            if ($auth->hasGroup('ref-finanzen') || $tmpsplit[1] === $auth->getUsername()) {
+                            if ($auth->hasGroup('ref-finanzen') || (int) $r[0]['creator_id'] === Auth::id()) {
                                 $map[] = '-1';
                             }
                             $chat->setKeep($map);
@@ -658,24 +659,15 @@ class RestHandler extends EscFunc
                             switch ($valid['type']) {
                                 case '-1':
                                     if (! $auth->hasGroup('ref-finanzen') &&
-                                        $auth->getUsername() !== AuslagenHandler2::state2stateInfo('wip;'.$r[0]['created'])['user']) {
+                                        (int) $r[0]['creator_id'] !== Auth::id()) {
                                         break 3;
                                     }
                                     if (! $auth->hasGroup('ref-finanzen')) {
                                         $tMail['to'][] = 'ref-finanzen@tu-ilmenau.de';
                                     } else {
-                                        $u = $db->dbFetchAll(
-                                            'user',
-                                            [DBConnector::FETCH_ASSOC],
-                                            ['email', 'id'],
-                                            [
-                                                'username' => AuslagenHandler2::state2stateInfo(
-                                                    'wip;'.$r[0]['created']
-                                                )['user'],
-                                            ]
-                                        );
-                                        if ($u && count($u) > 0) {
-                                            $tMail['to'][] = $u[0]['email'];
+                                        $creator = User::find($r[0]['creator_id']);
+                                        if ($creator) {
+                                            $tMail['to'][] = $creator->email;
                                         }
                                     }
                                     break;

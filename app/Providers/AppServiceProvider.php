@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Exports\Datev\DatevExport;
 use App\Extensions\Session\OidcDatabaseSessionHandler;
 use App\Policies\DatevExportPolicy;
+use App\Services\Auth\AdminOidcAuthService;
 use App\Services\Auth\AuthService;
 use App\Services\Auth\OidcAuthService;
 use App\Services\Auth\OpenIdConnectProvider;
@@ -17,6 +18,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -60,6 +62,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(function (SocialiteWasCalled $event): void {
             $event->extendSocialite(StumvAuthService::DRIVER, OpenIdConnectProvider::class);
             $event->extendSocialite(OidcAuthService::DRIVER, OpenIdConnectProvider::class);
+            $event->extendSocialite(AdminOidcAuthService::DRIVER, OpenIdConnectProvider::class);
             $event->extendSocialite(StumvLegacyAuthService::DRIVER, StumvLegacyProvider::class);
         });
 
@@ -101,9 +104,17 @@ class AppServiceProvider extends ServiceProvider
         Route::pattern('year_id', '[0-9]+');
     }
 
+    /**
+     * Groups and committees have to come from the provider the user logged in with, so the service
+     * is picked per resolve and not shared. Guests always get the main provider.
+     */
     public function registerAuth(): void
     {
-        $this->app->singleton(function (Application $application): AuthService {
+        $this->app->bind(function (Application $application): AuthService {
+            if (Auth::user()?->provider === AdminOidcAuthService::DRIVER) {
+                return new AdminOidcAuthService;
+            }
+
             // local, stumv, stumv-legacy, oidc -> Local, Stumv, StumvLegacy, Oidc
             $serviceName = Str::studly(strtolower((string) config('auth.service')));
             // weird to escape, but correct

@@ -50,6 +50,15 @@ class DemoDataSeeder extends Seeder
         // and makes the outer transaction fail at commit ("no active transaction").
         DB::unprepared($sqlContent);
 
+        // the dump names the creators by username only
+        $userTable = DB::getTablePrefix().'user';
+        DB::table('auslagen')->whereNull('creator_id')->update(['creator_id' => DB::raw(
+            "(select max(id) from `$userTable` where username = substring_index(substring_index(created, ';', 2), ';', -1))"
+        )]);
+        DB::table('comments')->whereNull('creator_id')->update(['creator_id' => DB::raw(
+            "(select max(id) from `$userTable` where username = creator)"
+        )]);
+
         // deleteDirectory (not delete, which only removes files) so a re-seed wipes the
         // whole tree — including runtime-generated PDFs (belege-pdf-v*, zahlungsanweisung-v*)
         // and avoids cp nesting the demo copy inside a surviving auslagen/ directory.

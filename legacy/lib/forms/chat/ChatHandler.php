@@ -273,7 +273,7 @@ class ChatHandler
      *
      * @param  array  $colors
      */
-    public function _commentStyle(string $user, $colors): void
+    public function _commentStyle($colors): void
     {
         $map = [];
         foreach ($this->colors as $k => $styleInfo) {
@@ -285,7 +285,8 @@ class ChatHandler
         }
         foreach ($this->comments as $k => $c) {
             // position
-            if ($user === $c['creator']) {
+            $isOwn = $c['creator_id'] !== null && (int) $c['creator_id'] === \Auth::id();
+            if ($isOwn) {
                 $this->comments[$k]['pos'] = 'right';
             } elseif ($c['type'] === 1) {
                 $this->comments[$k]['pos'] = 'middle';
@@ -297,11 +298,11 @@ class ChatHandler
             if (array_key_exists($c['type'], $map)) {
                 $colorKey = $c['type'];
             }
-            if ($c['type'] != 2 && $c['type'] != 3 && $c['creator'] == $user) {
+            if ($c['type'] != 2 && $c['type'] != 3 && $isOwn) {
                 $colorKey = 'owner';
             }
             // ------------
-            $cc = $c['creator'];
+            $cc = $c['creator_id'] ?? $c['creator'];
             if (! isset($map[$colorKey]['user'][$cc])) {
                 $map[$colorKey]['user'][$cc] = $this->colors[$colorKey][($map[$colorKey]['color-position'] % $map[$colorKey]['color-count'])];
                 $map[$colorKey]['color-position']++;
@@ -322,7 +323,7 @@ class ChatHandler
      */
     public function commentStyle(): void
     {
-        $this->_commentStyle($this->user, $this->colors);
+        $this->_commentStyle($this->colors);
     }
 
     /**
@@ -350,6 +351,7 @@ class ChatHandler
                 unset($this->comments[$k]['target_id']);
                 unset($this->comments[$k]['type']);
                 unset($this->comments[$k]['creator']);
+                unset($this->comments[$k]['creator_id']);
                 $this->comments[$k]['count'] = $count;
                 $count = 0;
             }
@@ -399,6 +401,7 @@ class ChatHandler
                 'target_id' => $group_id,
                 'timestamp' => mb_substr($timestamp, 0, 20),
                 'creator' => mb_substr($creator, 0, 127),
+                'creator_id' => \Auth::id(),
                 'creator_alias' => mb_substr($creator_alias, 0, 255),
                 'text' => Crypt::encryptString(mb_substr($text, 0, 45000)),
                 'type' => $type,

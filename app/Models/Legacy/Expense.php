@@ -3,6 +3,7 @@
 namespace App\Models\Legacy;
 
 use App\Models\Project;
+use App\Models\User;
 use App\States\Expense\ExpenseState;
 use Cknow\Money\Money;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -38,7 +39,9 @@ use Illuminate\Database\Eloquent\Relations\HasOneOrManyThrough;
  * @property string $last_change_by
  * @property string $etag
  * @property int $version
- * @property string $created
+ * @property string $created "date;username;name", the person is creator_id
+ * @property int|null $creator_id
+ * @property-read User|null $creator
  * @property Project $project
  * @property ExpenseReceipt[] $beleges
  * @property-read Collection<int, Comment> $comments
@@ -51,6 +54,7 @@ use Illuminate\Database\Eloquent\Relations\HasOneOrManyThrough;
  * @method static Builder|Expense query()
  * @method static Builder|Expense whereAddress($value)
  * @method static Builder|Expense whereCreated($value)
+ * @method static Builder|Expense whereCreatorId($value)
  * @method static Builder|Expense whereEtag($value)
  * @method static Builder|Expense whereId($value)
  * @method static Builder|Expense whereLastChange($value)
@@ -71,7 +75,7 @@ use Illuminate\Database\Eloquent\Relations\HasOneOrManyThrough;
  *
  * @mixin \Eloquent
  */
-#[Fillable(['projekt_id', 'name_suffix', 'state', 'ok_belege', 'ok_hv', 'ok_kv', 'payed', 'rejected', 'zahlung_iban', 'zahlung_name', 'zahlung_vwzk', 'address', 'last_change', 'last_change_by', 'etag', 'version', 'created'])]
+#[Fillable(['projekt_id', 'name_suffix', 'state', 'ok_belege', 'ok_hv', 'ok_kv', 'payed', 'rejected', 'zahlung_iban', 'zahlung_name', 'zahlung_vwzk', 'address', 'last_change', 'last_change_by', 'etag', 'version', 'created', 'creator_id'])]
 #[Table(name: 'auslagen')]
 #[WithoutTimestamps]
 class Expense extends Model
@@ -84,6 +88,14 @@ class Expense extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class, 'projekt_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'creator_id');
     }
 
     /**

@@ -77,7 +77,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // login (which mints a fresh state) instead of returning a 500.
         $exceptions->dontReport(InvalidStateException::class);
         $exceptions->renderable(
-            fn (InvalidStateException $e) => to_route('login')
+            fn (InvalidStateException $e, Request $request) => to_route($request->routeIs('login.admin.callback') ? 'login.admin' : 'login')
         );
 
         // Receipt uploads in the legacy Abrechnung: a body over post_max_size arrives empty (CSRF token included), so it has to be answered

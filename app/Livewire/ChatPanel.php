@@ -49,6 +49,7 @@ class ChatPanel extends Component
             'target' => $this->targetType,
             'target_id' => $this->targetId,
             'creator' => Auth()->user()->username,
+            'creator_id' => Auth()->user()->id,
             'creator_alias' => Auth()->user()->name,
             'timestamp' => now(),
         ]);

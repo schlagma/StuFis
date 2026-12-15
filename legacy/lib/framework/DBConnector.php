@@ -70,6 +70,7 @@ class DBConnector extends Singleton
             'target' => 'VARCHAR(64)',
             'timestamp' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
             'creator' => 'VARCHAR(128) NOT NULL',
+            'creator_id' => 'INT NULL',
             'creator_alias' => 'VARCHAR(256) NOT NULL',
             'text' => 'TEXT NOT NULL',
             'type' => "tinyint(2) NOT NULL DEFAULT '0' COMMENT '0 = comment, 1 = state_change, 2 = admin only'",
@@ -77,6 +78,9 @@ class DBConnector extends Singleton
 
         $keys['comments'] = [
             'primary' => ['id'],
+            'foreign' => [
+                'creator_id' => ['user', 'id'],
+            ],
         ];
 
         $scheme['booking'] = [
@@ -267,11 +271,13 @@ class DBConnector extends Singleton
             'etag' => 'VARCHAR(255) NOT NULL',
             'version' => 'INT NOT NULL DEFAULT 1',
             'created' => "VARCHAR(255) NOT NULL DEFAULT ''",
+            'creator_id' => 'INT NULL',
         ];
         $keys['auslagen'] = [
             'primary' => ['id'],
             'foreign' => [
                 'projekt_id' => ['projekte', 'id'],
+                'creator_id' => ['user', 'id'],
             ],
         ];
 

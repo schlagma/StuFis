@@ -20,7 +20,16 @@ class AuthController
 
     public function callback(Request $request): RedirectResponse
     {
-        if (Auth::guest() && ! \App::runningUnitTests()) {
+        if (\App::runningUnitTests()) {
+            return redirect()->intended(route('home'));
+        }
+
+        return $this->loginFromCallback($request);
+    }
+
+    protected function loginFromCallback(Request $request): RedirectResponse
+    {
+        if (Auth::guest()) {
             [$identifiers, $userAttributes] = $this->authService->userFromCallback($request);
 
             $user = User::updateOrCreate($identifiers, $userAttributes);

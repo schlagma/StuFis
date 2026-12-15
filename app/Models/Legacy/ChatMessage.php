@@ -18,16 +18,19 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $target_id
  * @property string $target
  * @property string $timestamp
- * @property string $creator
+ * @property string $creator username, only for display
+ * @property int|null $creator_id
  * @property string $creator_alias
  * @property string $text
  * @property int $type
+ * @property-read User|null $user
  *
  * @method static Builder|ChatMessage newModelQuery()
  * @method static Builder|ChatMessage newQuery()
  * @method static Builder|ChatMessage query()
  * @method static Builder|ChatMessage whereCreator($value)
  * @method static Builder|ChatMessage whereCreatorAlias($value)
+ * @method static Builder|ChatMessage whereCreatorId($value)
  * @method static Builder|ChatMessage whereId($value)
  * @method static Builder|ChatMessage whereTarget($value)
  * @method static Builder|ChatMessage whereTargetId($value)
@@ -37,7 +40,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * @mixin \Eloquent
  */
-#[Fillable(['target_id', 'target', 'timestamp', 'creator', 'creator_alias', 'text', 'type',
+#[Fillable(['target_id', 'target', 'timestamp', 'creator', 'creator_id', 'creator_alias', 'text', 'type',
     'content',
 ])]
 #[Table(name: 'comments')]
@@ -59,6 +62,6 @@ class ChatMessage extends Model
      */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'creator', 'username');
+        return $this->belongsTo(User::class, 'creator_id');
     }
 }

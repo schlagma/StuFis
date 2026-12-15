@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminAuthController;
 use App\Http\Controllers\AuthController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,10 @@ Route::middleware('web')->group(function (): void {
     Route::get('auth/login', [AuthController::class, 'login'])->name('login');
     Route::get('auth/callback', [AuthController::class, 'callback'])->name('login.callback');
     Route::get('auth/logout', [AuthController::class, 'logout'])->name('logout');
+
+    // optional second OIDC provider (OIDC_ADMIN_*), logout is shared with the main provider
+    Route::get('auth/admin/login', [AdminAuthController::class, 'login'])->name('login.admin');
+    Route::get('auth/admin/callback', [AdminAuthController::class, 'callback'])->name('login.admin.callback');
 });
 
 // OIDC Back-Channel Logout receiver. Stateless server-to-server POST with a
@@ -28,3 +33,5 @@ Route::middleware('web')->group(function (): void {
 // the IdP (StuMV: OIDC client edit screen).
 Route::post('auth/backchannel-logout', [AuthController::class, 'backChannelLogout'])
     ->name('logout.backchannel');
+Route::post('auth/admin/backchannel-logout', [AdminAuthController::class, 'backChannelLogout'])
+    ->name('logout.admin.backchannel');

@@ -20,7 +20,7 @@ class DeleteExpenses extends Controller
         $userPerm =
             \Auth::user()->can('budget-officer', User::class)
             || $project->creator->id === \Auth::user()->id
-            || explode(';', (string) $expense->created)[1] === \Auth::user()->username;
+            || $expense->creator_id === \Auth::user()->id;
         // authorize state
         $deletableState = ! in_array(explode(';', (string) $expense->state)[0], ['instructed', 'booked'], true);
 

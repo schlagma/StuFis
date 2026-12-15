@@ -63,8 +63,10 @@ use Illuminate\Support\Collection;
  * @method static Builder|User whereUsername($value)
  *
  * @property string $provider_uid
+ * @property string|null $realm realm of the second login provider, null is the main realm (AUTH_REALM)
  *
  * @method static Builder|User whereProviderUid($value)
+ * @method static Builder|User whereRealm($value)
  *
  * @mixin Eloquent
  */
@@ -74,6 +76,7 @@ use Illuminate\Support\Collection;
     'email',
     'provider',
     'provider_uid',
+    'realm',
     'picture_url',
     'iban',
     'address',
@@ -87,6 +90,13 @@ use Illuminate\Support\Collection;
 class User extends Authenticatable
 {
     use HasFactory, Notifiable;
+
+    /**
+     * The column has no database default; empty until VersionChangeNotification fills it.
+     *
+     * @var array<string, string>
+     */
+    protected $attributes = ['version' => ''];
 
     /**
      * Get the attributes that should be cast.

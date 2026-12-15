@@ -747,10 +747,7 @@ class AuslagenHandler2 extends Renderer
 
     public function isOwner(): bool
     {
-        $owner = explode(';', $this->auslagen_data['created']);
-        $owner = $owner[1];
-
-        return \Auth::user()->username === $owner;
+        return isset($this->auslagen_data['creator_id']) && \Auth::user()->id === (int) $this->auslagen_data['creator_id'];
     }
 
     /**
@@ -793,10 +790,8 @@ class AuslagenHandler2 extends Renderer
         }
         if (isset($map['dynamic']) && $this->auslagen_id) {
             // build dynamic data
-            $owner = explode(';', $this->auslagen_data['created']);
-            $owner = $owner[1];
             $dynamic = [
-                'owner' => $owner,
+                'owner' => $this->isOwner(),
                 'plain_orga' => $this->auslagen_data['projekte.org'],
             ];
             // check dynamic permissions
@@ -806,7 +801,7 @@ class AuslagenHandler2 extends Renderer
                 }
                 switch ($type) {
                     case 'owner':
-                        if ($auth->getUsername() === $dynamic[$type]) {
+                        if ($dynamic[$type]) {
                             return true;
                         }
                         break;
@@ -1151,6 +1146,7 @@ class AuslagenHandler2 extends Renderer
         $db_auslage = [
             'projekt_id' => $this->projekt_id,
             'created' => $this->auslagen_data['created'],
+            'creator_id' => $this->auslagen_data['creator_id'],
             'name_suffix' => $this->routeInfo['validated']['auslagen-name'],
             'state' => $this->auslagen_data['state'],
             'ok_belege' => ($changed_belege_flag || $changed_posten_flag) ? '' : $this->auslagen_data['ok_belege'],
@@ -1348,6 +1344,7 @@ class AuslagenHandler2 extends Renderer
             'id' => null,
             'projekt_id' => $this->projekt_id,
             'created' => "{$newInfo['date']};{$newInfo['user']};{$newInfo['realname']}",
+            'creator_id' => \Auth::user()->id,
             'name_suffix' => '',
             'state' => "{$newInfo['state']};{$newInfo['date']};{$newInfo['user']};{$newInfo['realname']}",
             'ok_belege' => '',
@@ -2015,9 +2012,7 @@ class AuslagenHandler2 extends Renderer
         </div>
         <?php
         if ($this->routeInfo['action'] !== 'create' && $this->routeInfo['action'] !== 'edit') {
-            if ($auth->hasGroup('ref-finanzen-belege') || $auth->getUsername() === self::state2stateInfo(
-                'wip;'.$this->auslagen_data['created']
-            )['user']) {
+            if ($auth->hasGroup('ref-finanzen-belege') || $this->isOwner()) {
                 $this->render_chat_box();
             }
         } ?>
@@ -2732,9 +2727,7 @@ class AuslagenHandler2 extends Renderer
         if ($now->getTimestamp() - $pdate->getTimestamp() <= 86400 * 90) {
             /*
             if ($auth->hasGroup('ref-finanzen')
-                || $auth->getUsername() === self::state2stateInfo(
-                    'wip;' . $this->auslagen_data['created']
-                )['user']){
+                || $this->isOwner()){
                 $btns[] = [
                     'label' => 'Private Nachricht',
                     'color' => 'warning',

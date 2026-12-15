@@ -84,6 +84,33 @@ The `STUMV_GROUP_*` variables are the same as for StuMV 2: a group cn of your re
 Accounts are stored like with StuMV 2, so switching to `AUTH_PROVIDER=stumv` later keeps them: register the new clients in StuMV 2, set the variables above and change `AUTH_PROVIDER`. Single logout (back-channel logout) is only available with StuMV 2.
 
 
+### Second OIDC provider
+
+Next to the provider chosen by `AUTH_PROVIDER` you can connect a second OpenID Connect provider, e.g. the `admin` realm of StuMV 2, whose accounts are separate from those of your own realm. It has its own login url, `https://demo.stufis.de/auth/admin/login`; the regular login does not change and does not link to it.
+
+Register an OIDC client at the second provider (StuMV: in the realm `admin` under Settings > OIDC clients, with the scopes `openid`, `profile`, `email` and `groups`):
+
+* redirect uri: `https://demo.stufis.de/auth/admin/callback`
+* post logout redirect uri: `https://demo.stufis.de/auth/admin/login` (or your `OIDC_ADMIN_POST_LOGOUT_REDIRECT`)
+* back-channel logout uri (optional): `https://demo.stufis.de/auth/admin/backchannel-logout`
+
+```dotenv
+OIDC_ADMIN_PROVIDER_URL=https://stumv.de/admin
+# stored at the accounts, must differ from AUTH_REALM
+OIDC_ADMIN_REALM=admin
+OIDC_ADMIN_CLIENT_ID=<your-client-id-goes-here>
+OIDC_ADMIN_CLIENT_SECRET=<your-secret-goes-here>
+OIDC_ADMIN_SCOPES='openid profile email groups'
+# name of a group of the second provider, or true: everyone of this provider
+OIDC_ADMIN_GROUP_LOGIN=true
+OIDC_ADMIN_GROUP_ADMIN=stufis-admins
+```
+
+* All `OIDC_*` variables exist as `OIDC_ADMIN_*` as well. The group mappings are independent of each other. Without `OIDC_ADMIN_GROUP_LOGIN` or `OIDC_ADMIN_GROUP_ADMIN` nobody of the second provider gets in.
+* A person with an account at both providers has two separate StuFis accounts. They are told apart by the column `realm` of the table `user` (empty: the main realm, otherwise `OIDC_ADMIN_REALM`). Projects, expenses and comments reference their creator by user id.
+* Committees are read from the claim `OIDC_ADMIN_ATTRIBUTE_COMMITTEES`. StuMV does not send this claim, so accounts of its admin realm have no committees.
+* To switch between both logins, log out first. After a session has expired, StuFis always redirects to the regular login.
+
 ### Local - for developing purpose only
 
 It's pretty simple. There is only 1 value:  
@@ -100,6 +127,7 @@ The 3 predefined users `user`, `hhv` and `kv` have also some sensible default gr
 So far (since v4.0.1) there are 3 AuthServices pre-implemented providers which have First-Party Support:
 * LocalAuthService (for local development only)
 * OidcAuthService (any OpenID Connect provider, groups and committees from claims)
+* AdminOidcAuthService (extends OidcAuthService, the optional second OpenID Connect provider)
 * StumvAuthService (extends OidcAuthService, committees via the StuMV API)
 * StumvLegacyAuthService (StuMV 1, OAuth2 and its API, for the transition to StuMV 2)
 

@@ -40,6 +40,7 @@ it('refuses the payment order and receipts PDFs to users outside finance and the
         'projekt_id' => $project->id,
         'state' => 'ok;2024-01-01 00:00:00;hhv;HHV',
         'created' => '2024-01-01 00:00:00;hhv;HHV',
+        'creator_id' => budgetManager()->id,
     ]);
 
     $this->actingAs(user())
@@ -83,6 +84,7 @@ it('lets only the claimant, their organisation or finance submit a draft expense
         'projekt_id' => $project->id,
         'state' => 'draft;2024-01-01 00:00:00;hhv;HHV',
         'created' => '2024-01-01 00:00:00;hhv;HHV',
+        'creator_id' => budgetManager()->id,
     ]);
     $this->actingAs($actor);
 

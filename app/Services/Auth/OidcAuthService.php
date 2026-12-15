@@ -183,6 +183,14 @@ class OidcAuthService extends AuthService
     }
 
     /**
+     * where the browser lands after logout if no post_logout_redirect is configured
+     */
+    protected function loginUrl(): string
+    {
+        return route('login');
+    }
+
+    /**
      * RP-initiated logout at the IdP (which also ends the SSO session), falls back to a
      * local redirect if the IdP advertises no end_session_endpoint or can't be reached.
      */
@@ -194,7 +202,7 @@ class OidcAuthService extends AuthService
 
         Session::flush();
 
-        $target = $this->config('post_logout_redirect') ?: route('login');
+        $target = $this->config('post_logout_redirect') ?: $this->loginUrl();
 
         // id_token_hint lets the IdP identify the session and skip its "really log out?"
         // prompt. When logout_confirm is set it is omitted so the IdP asks the user; the
